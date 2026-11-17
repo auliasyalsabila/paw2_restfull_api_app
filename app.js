@@ -10,6 +10,13 @@ const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 const pesananGalonRoutes = require('./routes/pesananGalonRoutes');
 const depotRoutes = require('./routes/depotRoutes');
 
+const authRoutes = require('./routes/authRoutes');   // bersama require lainnya                      // sebelum app.use(notFoundHandler)
+
+if (!process.env.JWT_SECRET) {
+  console.error('JWT_SECRET belum diisi di .env');
+  process.exit(1);
+}
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -30,6 +37,7 @@ app.get('/', (req, res) => {
 // ---------- Route per modul ----------
 app.use('/depot', depotRoutes);
 app.use('/pesanan-galon', pesananGalonRoutes);
+app.use('/auth', authRoutes);   
 
 // ---------- Handler 404 dan error handler ----------
 app.use(notFoundHandler);

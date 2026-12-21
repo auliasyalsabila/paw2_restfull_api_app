@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema({
@@ -9,15 +10,33 @@ const userSchema = new mongoose.Schema({
     lowercase: true,
     minlength: [3, 'username minimal 3 karakter'],
   },
-  // select: false -> hash tidak ikut terbaca kecuali diminta dengan .select('+password')
-  password: { type: String, required: true, select: false },
-  // Peran pengguna: register selalu menghasilkan 'user'
+
+  password: {
+    type: String,
+    required: true,
+    select: false,
+  },
+
   role: {
     type: String,
-    enum: { values: ['user', 'admin'], message: "role hanya boleh 'user' atau 'admin'" },
+    enum: {
+      values: ['user', 'admin'],
+      message: "role hanya boleh 'user' atau 'admin'"
+    },
     default: 'user',
   },
-  createdAt: { type: Date, default: Date.now },
+
+  // Menghubungkan akun dengan data pelanggan
+  pelangganId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Pelanggan',
+    default: null,
+  },
+
+  createdAt: {
+    type: Date,
+    default: Date.now,
+  },
 });
 
 module.exports = mongoose.model('User', userSchema);

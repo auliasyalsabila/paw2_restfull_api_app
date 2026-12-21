@@ -1,4 +1,6 @@
+
 const PesananGalon = require('../models/pesananGalonModel');
+const Pelanggan = require('../models/pelangganModel');
 const Depot = require('../models/depotModel');
 const { errorHttp } = require('../middlewares/errorHandler');
 
@@ -7,53 +9,84 @@ const LIMIT_MAKS = 50;
 
 const FIELD_SORT = [
   'noPesanan',
-  'namaPelanggan',
   'jumlahGalon',
-  'status',
   'createdAt'
 ];
 
 const FIELD_BOLEH_DIPILIH = [
   'noPesanan',
-  'namaPelanggan',
+  'pelangganId',
   'jumlahGalon',
-  'status',
-  'alamat',
   'depotId',
   'createdAt'
 ];
 
-// Mengubah bilangan dari query string menjadi bilangan bulat yang aman
 function angkaAman(nilai, bawaan, min, maks) {
   const n = parseInt(nilai, 10);
   if (Number.isNaN(n)) return bawaan;
   return Math.min(Math.max(n, min), maks);
 }
 
+// Membuat nomor pesanan otomatis
+const buatNomorPesanan = async () => {
+  const semuaPesanan = await PesananGalon.find()
+    .select('noPesanan');
+
+  let nomorTerbesar = 0;
+
+  semuaPesanan.forEach((item) => {
+    const nomor = parseInt(
+      item.noPesanan.replace('PG', ''),
+      10
+    );
+
+    if (!Number.isNaN(nomor) && nomor > nomorTerbesar) {
+      nomorTerbesar = nomor;
+    }
+  });
+
+  return `PG${String(nomorTerbesar + 1).padStart(3, '0')}`;
+};
+
+// Tambah pesanan
 exports.create = async (req, res) => {
   try {
-    const pesananGalon = await PesananGalon.create(req.body);
-    res.status(201).json(pesananGalon);
+    const pelanggan = await Pelanggan.findById(req.body.pelangganId);
+
+    if (!pelanggan) {
+      return res.status(404).json({
+        message: 'Pelanggan tidak ditemukan'
+      });
+    }
+
+    const noPesanan = await buatNomorPesanan();
+
+    const pesananGalon = await PesananGalon.create({
+      noPesanan,
+      pelangganId: req.body.pelangganId,
+      jumlahGalon: req.body.jumlahGalon,
+      depotId: req.body.depotId
+    });
+
+    const data = await PesananGalon.findById(pesananGalon._id)
+      .populate('pelangganId')
+      .populate('depotId', 'kode nama');
+
+    res.status(201).json(data);
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
 };
 
+// Tampilkan semua pesanan
 exports.getAll = async (req, res) => {
   const filter = {};
 
-  // Filter berdasarkan status pesanan
-  if (req.query.status) {
-    filter.status = String(req.query.status).trim();
-  }
-
-  // Filter berdasarkan kode depot
   if (req.query.depot) {
     const depot = await Depot.findOne({
       kode: String(req.query.depot).toUpperCase()
     });
 
-    // Kode depot tidak dikenal -> hasil kosong
     filter.depotId = depot ? depot._id : { $in: [] };
   }
 
@@ -71,8 +104,6 @@ exports.getAll = async (req, res) => {
     LIMIT_MAKS
   );
 
-  // Sorting: ?sort=namaPelanggan atau ?sort=-namaPelanggan
-  // Bawaan: data terbaru dulu
   const sortParam = String(req.query.sort || '-createdAt');
   const arah = sortParam.startsWith('-') ? -1 : 1;
   const sortField = sortParam.replace(/^-/, '');
@@ -84,7 +115,6 @@ exports.getAll = async (req, res) => {
     );
   }
 
-  // Projection: ?fields=noPesanan,namaPelanggan
   let select = '';
 
   if (req.query.fields) {
@@ -108,7 +138,10 @@ exports.getAll = async (req, res) => {
     .skip((page - 1) * limit)
     .limit(limit);
 
-  // Populate depotId jika diminta atau tidak menggunakan projection
+  if (!select || select.split(' ').includes('pelangganId')) {
+    query.populate('pelangganId');
+  }
+
   if (!select || select.split(' ').includes('depotId')) {
     query.populate('depotId', 'kode nama');
   }
@@ -127,9 +160,11 @@ exports.getAll = async (req, res) => {
   });
 };
 
+// Tampilkan satu pesanan
 exports.getById = async (req, res) => {
   const data = await PesananGalon.findById(req.params.id)
-    .populate('depotId');
+    .populate('pelangganId')
+    .populate('depotId', 'kode nama');
 
   if (!data) {
     throw errorHttp(404, 'Data tidak ditemukan');
@@ -138,23 +173,45 @@ exports.getById = async (req, res) => {
   res.json(data);
 };
 
+// Edit pesanan
 exports.update = async (req, res) => {
-  const data = await PesananGalon.findByIdAndUpdate(
-    req.params.id,
-    req.body,
-    {
-      returnDocument: 'after',
-      runValidators: true
+  try {
+    if (req.body.pelangganId) {
+      const pelanggan = await Pelanggan.findById(req.body.pelangganId);
+
+      if (!pelanggan) {
+        return res.status(404).json({
+          message: 'Pelanggan tidak ditemukan'
+        });
+      }
     }
-  );
 
-  if (!data) {
-    throw errorHttp(404, 'Data tidak ditemukan');
+    const data = await PesananGalon.findByIdAndUpdate(
+      req.params.id,
+      {
+        pelangganId: req.body.pelangganId,
+        jumlahGalon: req.body.jumlahGalon,
+        depotId: req.body.depotId
+      },
+      {
+        returnDocument: 'after',
+        runValidators: true
+      }
+    )
+      .populate('pelangganId')
+      .populate('depotId', 'kode nama');
+
+    if (!data) {
+      throw errorHttp(404, 'Data tidak ditemukan');
+    }
+
+    res.json(data);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
-
-  res.json(data);
 };
 
+// Hapus pesanan
 exports.remove = async (req, res) => {
   const data = await PesananGalon.findByIdAndDelete(req.params.id);
 

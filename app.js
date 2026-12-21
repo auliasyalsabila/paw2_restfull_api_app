@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 
 const mongoose = require('mongoose');
@@ -9,8 +10,8 @@ const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 
 const pesananGalonRoutes = require('./routes/pesananGalonRoutes');
 const depotRoutes = require('./routes/depotRoutes');
-
-const authRoutes = require('./routes/authRoutes');   // bersama require lainnya                      // sebelum app.use(notFoundHandler)
+const pelangganRoutes = require('./routes/pelangganRoutes');
+const authRoutes = require('./routes/authRoutes');
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET belum diisi di .env');
@@ -20,7 +21,7 @@ if (!process.env.JWT_SECRET) {
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ---------- Middleware global ----------
+// Middleware global
 app.use(logger);
 app.use(cors({
   origin: process.env.CORS_ORIGIN,
@@ -29,21 +30,22 @@ app.use(cors({
 
 app.use(express.json());
 
-// ---------- Route dasar ----------
+// Route dasar
 app.get('/', (req, res) => {
   res.send('API Depot Air Minum berjalan!');
 });
 
-// ---------- Route per modul ----------
+// Route per modul
 app.use('/depot', depotRoutes);
 app.use('/pesanan-galon', pesananGalonRoutes);
-app.use('/auth', authRoutes);   
+app.use('/pelanggan', pelangganRoutes);
+app.use('/auth', authRoutes);
 
-// ---------- Handler 404 dan error handler ----------
+// Handler 404 dan error
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// ---------- Koneksi MongoDB ----------
+// Koneksi MongoDB
 mongoose.connect(process.env.DB_URI)
   .then(() => {
     console.log('Terhubung ke MongoDB');

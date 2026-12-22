@@ -6,26 +6,35 @@ const pelangganController = require('../controllers/pelangganController');
 const verifyToken = require('../middlewares/verifyToken');
 const hanyaRole = require('../middlewares/hanyaRole');
 
-// Melihat data pelanggan
-router.get('/', pelangganController.getAll);
-router.get('/:id', pelangganController.getById);
+// Semua akses data pelanggan hanya untuk admin
+router.get(
+  '/',
+  verifyToken,
+  hanyaRole('admin'),
+  pelangganController.getAll
+);
 
-// User dan admin: tambah serta edit pelanggan
+router.get(
+  '/:id',
+  verifyToken,
+  hanyaRole('admin'),
+  pelangganController.getById
+);
+
 router.post(
   '/',
   verifyToken,
-  hanyaRole('user', 'admin'),
+  hanyaRole('admin'),
   pelangganController.create
 );
 
 router.put(
   '/:id',
   verifyToken,
-  hanyaRole('user', 'admin'),
+  hanyaRole('admin'),
   pelangganController.update
 );
 
-// Admin saja: hapus pelanggan
 router.delete(
   '/:id',
   verifyToken,

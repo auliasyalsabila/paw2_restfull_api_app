@@ -67,6 +67,7 @@ exports.register = async (req, res) => {
     const user = await User.create({
       username: usernameBersih,
       password: hashed,
+      role: 'user',
       pelangganId: pelanggan._id
     });
 

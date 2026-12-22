@@ -6,11 +6,22 @@ const pesananGalonController = require('../controllers/pesananGalonController');
 const verifyToken = require('../middlewares/verifyToken');
 const hanyaRole = require('../middlewares/hanyaRole');
 
-// Publik: melihat data pesanan
-router.get('/', pesananGalonController.getAll);
-router.get('/:id', pesananGalonController.getById);
+// Admin dan pelanggan yang sudah login bisa melihat pesanan
+router.get(
+  '/',
+  verifyToken,
+  hanyaRole('user', 'admin'),
+  pesananGalonController.getAll
+);
 
-// User dan admin: tambah serta edit pesanan
+router.get(
+  '/:id',
+  verifyToken,
+  hanyaRole('user', 'admin'),
+  pesananGalonController.getById
+);
+
+// Admin dan pelanggan bisa menambahkan pesanan
 router.post(
   '/',
   verifyToken,
@@ -18,6 +29,7 @@ router.post(
   pesananGalonController.create
 );
 
+// Admin dan pelanggan bisa mengedit pesanan
 router.put(
   '/:id',
   verifyToken,
@@ -25,7 +37,7 @@ router.put(
   pesananGalonController.update
 );
 
-// Admin saja: hapus pesanan
+// Hanya admin yang bisa menghapus pesanan
 router.delete(
   '/:id',
   verifyToken,

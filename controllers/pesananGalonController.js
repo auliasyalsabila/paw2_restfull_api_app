@@ -2,6 +2,7 @@
 const PesananGalon = require('../models/pesananGalonModel');
 const Pelanggan = require('../models/pelangganModel');
 const Depot = require('../models/depotModel');
+const User = require('../models/userModel');
 const { errorHttp } = require('../middlewares/errorHandler');
 
 const LIMIT_DEFAULT = 10;
@@ -27,6 +28,23 @@ function angkaAman(nilai, bawaan, min, maks) {
   return Math.min(Math.max(n, min), maks);
 }
 
+// Mengambil data pelanggan berdasarkan akun yang login
+const ambilPelangganLogin = async (userId) => {
+  const user = await User.findById(userId).select('pelangganId');
+
+  if (!user || !user.pelangganId) {
+    throw errorHttp(404, 'Data pelanggan pada akun ini tidak ditemukan');
+  }
+
+  const pelanggan = await Pelanggan.findById(user.pelangganId);
+
+  if (!pelanggan) {
+    throw errorHttp(404, 'Data pelanggan tidak ditemukan');
+  }
+
+  return pelanggan;
+};
+
 // Membuat nomor pesanan otomatis
 const buatNomorPesanan = async () => {
   const semuaPesanan = await PesananGalon.find()
@@ -51,7 +69,16 @@ const buatNomorPesanan = async () => {
 // Tambah pesanan
 exports.create = async (req, res) => {
   try {
-    const pelanggan = await Pelanggan.findById(req.body.pelangganId);
+    let pelangganId;
+
+    if (req.user.role === 'admin') {
+      pelangganId = req.body.pelangganId;
+    } else {
+      const pelanggan = await ambilPelangganLogin(req.user.id);
+      pelangganId = pelanggan._id;
+    }
+
+    const pelanggan = await Pelanggan.findById(pelangganId);
 
     if (!pelanggan) {
       return res.status(404).json({
@@ -59,11 +86,19 @@ exports.create = async (req, res) => {
       });
     }
 
+    const depot = await Depot.findById(req.body.depotId);
+
+    if (!depot) {
+      return res.status(404).json({
+        message: 'Depot tidak ditemukan'
+      });
+    }
+
     const noPesanan = await buatNomorPesanan();
 
     const pesananGalon = await PesananGalon.create({
       noPesanan,
-      pelangganId: req.body.pelangganId,
+      pelangganId,
       jumlahGalon: req.body.jumlahGalon,
       depotId: req.body.depotId
     });
@@ -74,13 +109,21 @@ exports.create = async (req, res) => {
 
     res.status(201).json(data);
   } catch (err) {
-    res.status(400).json({ message: err.message });
+    res.status(err.statusCode || 400).json({
+      message: err.message
+    });
   }
 };
 
-// Tampilkan semua pesanan
+// Tampilkan pesanan
 exports.getAll = async (req, res) => {
   const filter = {};
+
+  // Pelanggan hanya boleh melihat pesanan miliknya sendiri
+  if (req.user.role === 'user') {
+    const pelanggan = await ambilPelangganLogin(req.user.id);
+    filter.pelangganId = pelanggan._id;
+  }
 
   if (req.query.depot) {
     const depot = await Depot.findOne({
@@ -162,7 +205,17 @@ exports.getAll = async (req, res) => {
 
 // Tampilkan satu pesanan
 exports.getById = async (req, res) => {
-  const data = await PesananGalon.findById(req.params.id)
+  const filter = {
+    _id: req.params.id
+  };
+
+  // Pelanggan hanya boleh membuka detail pesanannya sendiri
+  if (req.user.role === 'user') {
+    const pelanggan = await ambilPelangganLogin(req.user.id);
+    filter.pelangganId = pelanggan._id;
+  }
+
+  const data = await PesananGalon.findOne(filter)
     .populate('pelangganId')
     .populate('depotId', 'kode nama');
 
@@ -176,23 +229,47 @@ exports.getById = async (req, res) => {
 // Edit pesanan
 exports.update = async (req, res) => {
   try {
-    if (req.body.pelangganId) {
-      const pelanggan = await Pelanggan.findById(req.body.pelangganId);
+    const filter = {
+      _id: req.params.id
+    };
 
-      if (!pelanggan) {
+    const perubahan = {
+      jumlahGalon: req.body.jumlahGalon,
+      depotId: req.body.depotId
+    };
+
+    if (req.user.role === 'admin') {
+      if (req.body.pelangganId) {
+        const pelanggan = await Pelanggan.findById(req.body.pelangganId);
+
+        if (!pelanggan) {
+          return res.status(404).json({
+            message: 'Pelanggan tidak ditemukan'
+          });
+        }
+
+        perubahan.pelangganId = req.body.pelangganId;
+      }
+    } else {
+      const pelanggan = await ambilPelangganLogin(req.user.id);
+
+      // Pastikan pesanan tersebut milik pelanggan yang login
+      filter.pelangganId = pelanggan._id;
+    }
+
+    if (req.body.depotId) {
+      const depot = await Depot.findById(req.body.depotId);
+
+      if (!depot) {
         return res.status(404).json({
-          message: 'Pelanggan tidak ditemukan'
+          message: 'Depot tidak ditemukan'
         });
       }
     }
 
-    const data = await PesananGalon.findByIdAndUpdate(
-      req.params.id,
-      {
-        pelangganId: req.body.pelangganId,
-        jumlahGalon: req.body.jumlahGalon,
-        depotId: req.body.depotId
-      },
+    const data = await PesananGalon.findOneAndUpdate(
+      filter,
+      perubahan,
       {
         returnDocument: 'after',
         runValidators: true
@@ -207,7 +284,9 @@ exports.update = async (req, res) => {
 
     res.json(data);
   } catch (err) {
-    res.status(400).json({ message: err.message });
+    res.status(err.statusCode || 400).json({
+      message: err.message
+    });
   }
 };
 

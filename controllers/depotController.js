@@ -1,5 +1,6 @@
 
 const Depot = require('../models/depotModel');
+const PesananGalon = require('../models/pesananGalonModel');
 const { errorHttp } = require('../middlewares/errorHandler');
 
 // Menambahkan depot dengan kode otomatis
@@ -30,7 +31,7 @@ exports.create = async (req, res) => {
 
     res.status(201).json(depot);
   } catch (err) {
-    res.status(err.statusCode || 400).json({
+    res.status(err.status || 400).json({
       message: err.message
     });
   }
@@ -72,11 +73,25 @@ exports.update = async (req, res) => {
 
 // Menghapus depot
 exports.remove = async (req, res) => {
-  const data = await Depot.findByIdAndDelete(req.params.id);
+  const data = await Depot.findById(req.params.id);
 
   if (!data) {
     throw errorHttp(404, 'Data depot tidak ditemukan');
   }
+
+  // Periksa apakah depot masih digunakan dalam pesanan
+  const pesanan = await PesananGalon.exists({
+    depotId: req.params.id
+  });
+
+  if (pesanan) {
+    throw errorHttp(
+      409,
+      'Depot tidak dapat dihapus karena masih digunakan dalam pesanan.'
+    );
+  }
+
+  await Depot.findByIdAndDelete(req.params.id);
 
   res.status(204).send();
 };
